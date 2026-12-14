@@ -201,3 +201,34 @@ pipe; se confirma con `gh run view <id>`.
 arreglo). El corte de ~400 líneas se excedió en la primera unidad (418) y quedó declarado en
 L13; las unidades siguientes (CI, docs, README) son incrementos chicos y revisables por
 separado.
+
+**L20 — El suite de upstream es FLAKY, probado sobre el mismo commit (2026-12-14).**
+Sobre el mismo `d61b190`, dos corridas de `ci.yml` en el PR #1:
+- Run `49278897629` (primera): `tests/tenant-isolation.test.ts` (falla de suite) y
+  `tests/cloud-isolation.test.ts` (1 test) → `2 failed | 442 passed | 1 skipped` (445).
+- Re-ejecución del mismo run con `gh run rerun 49278897629 --failed`: los dos tests de
+  aislamiento pasan; falla `tests/consent-model.test.ts > signed links > signs and verifies
+  the double opt-in link; forged, altered and expired links are caught` →
+  `1 failed | 443 passed | 1 skipped`, `6153 passed | 8 skipped`.
+
+**Falla un test distinto en cada corrida**, en áreas sin relación (aislamiento de tenants →
+consentimiento firmado), sobre el mismo árbol. Ninguno puede venir de este corte: el diff son
+docs markdown, un `docker-compose.postgres.yml` nuevo, un workflow nuevo, una fila en
+`README.md` y este tracker. `tests/tenant-isolation.test.ts` es un harness que enumera
+**todas** las rutas registradas y las ataca una por una; los `offline in tests` que larga son
+esperados.
+
+**Consecuencias que fijamos desde ahora:**
+1. Un gate rojo **no** se atribuye a nuestro cambio por defecto: se re-ejecuta el mismo commit
+   y se compara. Regresion es *el mismo test* fallando en dos corridas del mismo árbol.
+2. **No se debilita el chequeo** (nada de `retry` global ni de excluir tests) para tener
+   verde: el flake es de upstream y debe quedar visible.
+3. Para F1 (332 módulos) esto importa de verdad: un flake de 1–2 tests por corrida puede
+   esconder una regresión real. Antes de F1.5 hay que registrar los flakes históricos y
+   correr los tests tocados **dirigidos**, no sólo con el suite completo.
+4. Contexto adicional: el CI de upstream en `565b193` tuvo `Server & web (Node 22): success`
+   y falló sólo en Android.
+
+**L21 — F0 cerrada.** F0.1, F0.2, F0.2b, F0.3, F0.4, F0.5 hechas y con evidencia; F0.4b
+cancelada y reemplazada por F6.0. El único rojo del PR #1 es flakiness de upstream (L20),
+no un defecto de este corte.
