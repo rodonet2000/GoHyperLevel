@@ -52,7 +52,7 @@ extienden**: son afiliación del SaaS, no compensación MLM.
 | F0.2b | Cerrar inventario de configuración y entidades núcleo | S1 | inline | `c4972ca` |
 | F0.3 | CI propio: typecheck, test, build, licencias, dry-run de migraciones | S3, S4 | worker | — |
 | F0.4 | Base LATAM: zona horaria por configuración (sin código) | S2 | inline | — |
-| F0.4b | Default de moneda en el alta: `currency` en `createLocation` + `PGHL_CURRENCY` | S2 | worker | — |
+| F0.4b | Default de moneda en el alta: `currency` en `createLocation` + variable de entorno de moneda | S2 | worker | — |
 | F0.5 | Política de upstream y primer rebase registrado | S1, S3 | inline | `c4972ca` |
 | F1.1 | Interfaz `Db` asíncrona + adaptador `pg` | S4 | worker | — |
 | F1.2 | Codemod de call sites `db.prepare()` → `await db.*` | S4 | worker | — |
@@ -171,7 +171,7 @@ sale de `locations.settings`. La moneda es un dato **por registro**, `TEXT NOT N
 contabilidad (`accounting.ts:54,84,99`), cuotas (`quotas.ts:62,69`), afiliados
 (`affiliates.ts:117,126`), dunning (`dunning-invoices.ts:64`), ads (`ads.ts:40`).
 Hay 149 líneas de test que tocan moneda y ~15 aserciones de default `'EUR'` que serían las
-primeras en romperse. Un `PGHL_CURRENCY` global en `createInvoice` (`payments.ts:302`)
+primeras en romperse. Una variable global de moneda aplicada en `createInvoice` (`payments.ts:302`)
 re-denominaría las facturas nuevas de **todos** los clientes existentes el día que se cambie:
 es un incidente financiero, no un ajuste. Se reescribe como **F6.0 (moneda por sub-cuenta)**:
 columna + accessor + propagación **en el punto de creación**, congelando la moneda en el

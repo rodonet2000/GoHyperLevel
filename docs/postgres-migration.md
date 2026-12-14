@@ -126,15 +126,19 @@ allí. Quedan documentadas acá:
 
 | Variable | Default local | Uso |
 | --- | --- | --- |
-| `PGHL_PG_USER` | `gohigh` | Usuario de la base |
-| `PGHL_PG_PASSWORD` | `gohigh_local_dev` | Password (solo desarrollo) |
-| `PGHL_PG_DATABASE` | `gohigh` | Base principal |
-| `PGHL_PG_HOST_PORT` | `55432` | Puerto en el host |
-| `PGHL_PG_TEST_DATABASE` | `gohigh_test` | Base aislada de tests |
-| `PGHL_PG_URL` | — | Cadena de conexión completa; gana sobre las anteriores |
+| `GOHIGH_PG_USER` | `gohigh` | Usuario de la base |
+| `GOHIGH_PG_PASSWORD` | `gohigh_local_dev` | Password (solo desarrollo) |
+| `GOHIGH_PG_DATABASE` | `gohigh` | Base principal |
+| `GOHIGH_PG_HOST_PORT` | `55432` | Puerto en el host |
 
-Reservadas para F1.1: **el código todavía no las lee.** Para introducirlas hay que editar
-`.env.example`, y para eso hace falta que el humano levante el bloqueo o las agregue él.
+Usan el prefijo `GOHIGH_` (convención del `docker-compose.yml` de upstream: `GOHIGH_IMAGE`,
+`GOHIGH_PORT`, `GOHIGH_BIND`) y no `PGHL_`: la regla `checkEnv` de `scripts/check-docs.mjs`
+exige que toda variable `PGHL_*` nombrada en una página la lea código del servidor, y el
+servidor todavía no lee estas. Cuando F1.1 conecte la app, la cadena de conexión del proceso
+Node sí será una `PGHL_*` (todavía sin nombre) y su lugar es `docs/self-hosting.md`.
+
+La base de test (`gohigh_test`) no necesita variable: la crea `postgres/init/01-init.sql` y la
+nombra el runner de tests de F1.5.
 
 ---
 

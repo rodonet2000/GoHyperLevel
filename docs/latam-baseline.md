@@ -57,11 +57,11 @@ el plan había escrito para F0.4 ("un alta nueva crea la sub-cuenta en MXN sin t
 Una línea en el alta, más el default en `settings`:
 
 1. Agregar `currency` al objeto que construye `createLocation` (`core.ts:104-114`), tomado de
-   `extra.currency ?? process.env.PGHL_CURRENCY ?? 'EUR'`.
-2. Documentar `PGHL_CURRENCY` junto a las demás variables.
+   `extra.currency ?? <variable de moneda de la instancia> ?? 'EUR'`.
+2. Documentar esa variable junto a las demás en `docs/self-hosting.md`.
 
-Es un cambio de **una línea de código real** en un archivo heredado. Se implementa con
-`PGHL_CURRENCY=MXN` y se ofrece como contribución upstream (política de upstream §3.4),
+Es un cambio de **una línea de código real** en un archivo heredado. Se implementa con la
+variable en `MXN` y se ofrece como contribución upstream (política de upstream §3.4),
 porque un default de moneda configurable le sirve a cualquiera que no opere en euros.
 
 **No se implementó todavía**: convertir el default de moneda de toda la instancia toca

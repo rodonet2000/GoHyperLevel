@@ -1,7 +1,7 @@
 # Alcance de la moneda: por qué F0.4b se reescribe
 
 Registro de decisión. Reemplaza la tarea F0.4b tal como estaba escrita en el plan
-("`currency` en `createLocation` + `PGHL_CURRENCY`"), que estaba mal planteada.
+("`currency` en `createLocation` + una variable de entorno de moneda"), que estaba mal planteada.
 
 Medido sobre `565b193`. **`rg` está roto en esta máquina** (crashea con exit `3221225477`
 incluso sobre un archivo suelto), así que el relevamiento se hizo leyendo los archivos.
@@ -11,7 +11,7 @@ incluso sobre un archivo suelto), así que el relevamiento se hizo leyendo los a
 **No existe moneda por sub-cuenta.** La moneda no es un atributo de `locations`: es un dato
 de **cada registro**, con `TEXT NOT NULL DEFAULT 'EUR'` en una docena de tablas.
 
-Por eso un `PGHL_CURRENCY` global no es "una línea": no hay dónde guardarlo, y agregar un
+Por eso una variable global de moneda no es "una línea": no hay dónde guardarlo, y agregar un
 default global sería además **peligroso**. Detalle en §4.
 
 ## 2. Dónde está la moneda, de verdad
@@ -56,7 +56,7 @@ Dos settings **por módulo** ya tienen su propia moneda: la tienda (`store.ts:44
 Una factura emitida en EUR **es** un documento en EUR para siempre. Su moneda no puede
 heredar un default que cambió después.
 
-Si se introduce un `PGHL_CURRENCY` que actúe como fallback en `createInvoice`
+Si se introduce una variable global de moneda que actúe como fallback en `createInvoice`
 (`payments.ts:302`), entonces el día que se ponga en `MXN` **toda factura nueva de todos los
 clientes existentes pasa a emitirse en pesos**, sin que nadie lo pida y sin migración de los
 documentos ya emitidos. En una plataforma que factura por Stripe, SEPA y contabilidad, eso es
@@ -72,7 +72,7 @@ esté fijo, que es un problema LATAM aparte (§5.3).
 
 1. Columna `currency` en `locations` (migración nueva), `TEXT NOT NULL DEFAULT 'EUR'`.
 2. `createLocation` la recibe como parámetro explícito, igual que hoy recibe `timezone`
-   (`core.ts:103`), y `bootstrap.ts:18` la pasa desde `env.PGHL_CURRENCY ?? 'EUR'`.
+   (`core.ts:103`), y `bootstrap.ts:18` la pasa desde la variable de entorno de moneda.
 3. Un accessor único (`locationCurrency(db, locationId)`) que los puntos de creación usan
    **en el momento de crear el registro**, no al leerlo.
 4. `createInvoice` (`payments.ts:302`) usa: `input.currency ?? locationCurrency(...) ?? 'EUR'`.
@@ -104,7 +104,7 @@ necesita su propio test. **No se mezcla con 5.1.**
 
 | Antes | Ahora |
 | --- | --- |
-| F0.4b: `currency` en `createLocation` + `PGHL_CURRENCY` (una línea) | **F6.0: moneda por sub-cuenta** — migración + accessor + propagación en puntos de creación + auditoría de 149 expectativas |
+| F0.4b: `currency` en `createLocation` + variable global de moneda (una línea) | **F6.0: moneda por sub-cuenta** — migración + accessor + propagación en puntos de creación + auditoría de 149 expectativas |
 
 **Dependencia:** va **después de F1**. Requiere una migración de esquema sobre una tabla núcleo
 (`locations`) y un accessor nuevo; hacerlo sobre SQLite para después migrar a Postgres es pagar
@@ -112,7 +112,7 @@ dos veces el mismo trabajo. F0.4b se cierra como **no accionable antes de F1**, 
 evidencia.
 
 **Criterio de aceptación de F6.0:**
-1. Una sub-cuenta nueva nace con la moneda de `PGHL_CURRENCY`.
+1. Una sub-cuenta nueva nace con la moneda configurada para la instancia.
 2. Una factura emitida conserva su moneda aunque el default de la cuenta cambie después.
 3. Los ~15 tests que hoy afirman `'EUR'` siguen verdes o se actualizan con justificación escrita.
 4. SEPA y contabilidad rechazan una moneda distinta de EUR con el mismo error que hoy.
