@@ -1,0 +1,50 @@
+# PostgreSQL 16 para la migración F1 (S4: "Postgres desde el día 1").
+#
+# Stack independiente, a propósito. `docker-compose.yml` de upstream queda intacto: nuestro
+# fork no edita archivos que upstream mantiene activos (ver docs/postgres-migration.md, R2).
+#
+#   docker compose -f docker-compose.postgres.yml up -d
+#   docker compose -f docker-compose.postgres.yml exec postgres psql -U gohigh -d gohigh
+#   docker compose -f docker-compose.postgres.yml down          # conserva el volumen
+#   docker compose -f docker-compose.postgres.yml down -v        # borra los datos
+#
+# No requiere ningún archivo .env: todos los valores tienen default por interpolación.
+# Las variables usan el prefijo GOHIGH_ de compose (el mismo de GOHIGH_IMAGE/GOHIGH_PORT en
+# docker-compose.yml), no PGHL_: la regla checkEnv de docs solo admite PGHL_* que el servidor
+# lea de verdad, y el servidor todavía no lee estas. El prefijo GOHIGH_ lo fija upstream para
+# lo que es del stack de compose y no del proceso Node.
+# La app todavía NO usa esta base; la consume F1.1 (interfaz Db + adaptador pg).
+
+name: gohigh-postgres
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    shm_size: 256mb
+    environment:
+      POSTGRES_USER: ${GOHIGH_PG_USER:-gohigh}
+      POSTGRES_PASSWORD: ${GOHIGH_PG_PASSWORD:-gohigh_local_dev}
+      POSTGRES_DB: ${GOHIGH_PG_DATABASE:-gohigh}
+      # Locale explícito: `ltree` y las comparaciones de texto dependen de él, y no queremos
+      # que el resultado cambie según el host que construye la imagen.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      # Puerto no estándar en el host para no chocar con un Postgres local del desarrollador.
+      - "${GOHIGH_PG_HOST_PORT:-55432}:5432"
+    volumes:
+      - gohigh-pg-data:/var/lib/postgresql/data
+      # Debe ser el mismo que usa el runner de migraciones de F1.4.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${GOHIGH_PG_USER:-gohigh} -d ${GOHIGH_PG_DATABASE:-gohigh}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  gohigh-pg-data:

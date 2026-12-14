@@ -1,0 +1,89 @@
+name: Postgres stack
+
+# Pin de la infraestructura de F0.2: si el stack o el script de init se rompen, esto falla
+# acá y no en la migración de F1. Es un archivo nuevo a propósito: el `ci.yml` de upstream
+# queda intacto (docs/upstream-policy.md §3).
+#
+# F1.3 extiende este workflow con el linter de dialecto contra la misma base.
+
+on:
+  push:
+    branches: ['saasmlm/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stack:
+    name: compose + extensions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate compose file
+        run: docker compose -f docker-compose.postgres.yml config >/dev/null
+
+      - name: Start PostgreSQL
+        run: docker compose -f docker-compose.postgres.yml up -d
+
+      - name: Wait until healthy
+        run: |
+          set -euo pipefail
+          id=$(docker compose -f docker-compose.postgres.yml ps -q postgres)
+          for _ in $(seq 1 60); do
+            state=$(docker inspect --format '{{.State.Health.Status}}' "$id" 2>/dev/null || echo starting)
+            if [ "$state" = "healthy" ]; then
+              echo "postgres healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::postgres did not become healthy"
+          docker compose -f docker-compose.postgres.yml logs --tail 60 postgres
+          exit 1
+
+      - name: Extensions present in both databases
+        run: |
+          set -euo pipefail
+          for db in gohigh gohigh_test; do
+            echo "--- $db ---"
+            docker compose -f docker-compose.postgres.yml exec -T postgres \
+              psql -U gohigh -d "$db" -tAc "SELECT extname FROM pg_extension ORDER BY extname"
+            for ext in ltree pgcrypto citext; do
+              found=$(docker compose -f docker-compose.postgres.yml exec -T postgres \
+                psql -U gohigh -d "$db" -tAc "SELECT 1 FROM pg_extension WHERE extname = '$ext'")
+              if [ "$found" != "1" ]; then
+                echo "::error::extension $ext missing in $db"
+                exit 1
+              fi
+            done
+          done
+
+      - name: ltree containment works
+        run: |
+          set -euo pipefail
+          out=$(docker compose -f docker-compose.postgres.yml exec -T postgres \
+            psql -U gohigh -d gohigh -tAc "SELECT 'a.b.c'::ltree <@ 'a.b'::ltree")
+          if [ "$out" != "t" ]; then
+            echo "::error::ltree containment returned '$out', expected 't'"
+            exit 1
+          fi
+
+      - name: PostgreSQL version
+        run: docker compose -f docker-compose.postgres.yml exec -T postgres postgres --version
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.postgres.yml logs --tail 80 postgres
+
+      - name: Stop stack
+        if: always()
+        run: docker compose -f docker-compose.postgres.yml down
