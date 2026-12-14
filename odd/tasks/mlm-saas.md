@@ -149,3 +149,55 @@ postgres/init/01-init.sql 23, docs/postgres-migration.md 183, docs/upstream-poli
 odd/tasks/mlm-saas.md 109). Supera por poco el corte de ~400 líneas: el límite de unidad
 queda acá, y F0.3/F0.4/F0.4b van en commits separados. Primer rebase de rutina contra
 `upstream/main` ejecutado: *up to date* sobre `565b193`.
+
+**L14 — F0.1 cerrada: fork creado.** `rodonet2000/GoHyperLevel`, público, `isFork: true`,
+default `main`. `origin/main == upstream/main == 565b193`. Rama publicada: `66bd706`, luego
+`cb8d6dc`. Antes de publicar se verificó: árbol limpio, 6 archivos todos nuevos (`A`), cero
+secretos (solo `gohigh_local_dev` como default de desarrollo).
+
+**L15 — F0.3 parcial: CI propio en verde en GitHub.** Workflow nuevo
+`.github/workflows/postgres.yml` (no se editó `ci.yml` de upstream). Run `49216567531`, 21 s,
+todos los pasos verdes: config válido, healthy, extensiones en ambas bases, contención `ltree`,
+versión. El gate pesado (typecheck/test/build) se obtiene vía **PR #1** hacia `main` del fork,
+porque `ci.yml` de upstream solo dispara en `main` y en PRs: se reutiliza su CI en vez de
+duplicarlo.
+
+**L16 — F0.4b CANCELADA: estaba mal planteada.** El relevamiento (lectura completa de 1021
+archivos de `server/` y 445 de `tests/`) muestra que **no existe moneda por sub-cuenta**:
+`locations` no tiene columna de moneda (`core.ts`, migración `001-init`), y ninguna lectura
+sale de `locations.settings`. La moneda es un dato **por registro**, `TEXT NOT NULL DEFAULT
+'EUR'`, en una docena de tablas: `invoices`/productos (`payments.ts:555,560`), `pay_sessions`
+(`pay-registry.ts:60`), `store_orders` (`store.ts:56`), planes SaaS (`saas.ts:281,304`),
+contabilidad (`accounting.ts:54,84,99`), cuotas (`quotas.ts:62,69`), afiliados
+(`affiliates.ts:117,126`), dunning (`dunning-invoices.ts:64`), ads (`ads.ts:40`).
+Hay 149 líneas de test que tocan moneda y ~15 aserciones de default `'EUR'` que serían las
+primeras en romperse. Un `PGHL_CURRENCY` global en `createInvoice` (`payments.ts:302`)
+re-denominaría las facturas nuevas de **todos** los clientes existentes el día que se cambie:
+es un incidente financiero, no un ajuste. Se reescribe como **F6.0 (moneda por sub-cuenta)**:
+columna + accessor + propagación **en el punto de creación**, congelando la moneda en el
+documento. Depende de F1 (migración sobre tabla núcleo): hacerlo en SQLite para migrar
+después es pagar dos veces. Diseño completo en `docs/currency-scope.md`.
+
+**L17 — Hallazgo de entorno:** `ripgrep` no solo devuelve vacío: **crashea** con exit
+`3221225477` incluso sobre un archivo suelto, tanto para el padre como para el explorador
+(resuelto leyendo archivos). Todo conteo de este proyecto debe hacerse con `grep` hasta que
+se repare el binario.
+
+**L18 — El CI del PR #1 encontró un defecto real en nuestro corte (2026-12-14).**
+Run `49216655984`: falla `tests/docs.test.ts:93` (`checkReadmeIndex`). Regla
+(`scripts/check-docs.mjs:158-171`): **toda página `docs/*.md` debe estar enlazada desde
+`README.md`**, que es el índice; y `checkOrphans` exige que ninguna quede huérfana. Nuestros
+cuatro docs (`postgres-migration.md`, `upstream-policy.md`, `latam-baseline.md`,
+`currency-scope.md`) no estaban en la tabla, así que eran huérfanos y el suite los reportó
+como `rule: "page is not linked from any README or docs page"`.
+**Arreglo:** una fila `| SAASMLM fork | ... |` en la *Documentation table* de `README.md`
+(junto a la fila `Customize`), con los cuatro enlaces. Es el primer archivo heredado que se
+edita, una sola línea, y por una regla del propio repositorio.
+**Nota:** el job de vigilancia salió con código 0 aunque el run falló: `gh run watch
+--exit-status` perdió el código al pasar por `tail`. El resultado no se lee del exit code del
+pipe; se confirma con `gh run view <id>`.
+
+**L19 — Corte acumulado:** 3 commits en `saasmlm/f0-foundation` (631 líneas antes de este
+arreglo). El corte de ~400 líneas se excedió en la primera unidad (418) y quedó declarado en
+L13; las unidades siguientes (CI, docs, README) son incrementos chicos y revisables por
+separado.
